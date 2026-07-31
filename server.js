@@ -33,7 +33,7 @@ const upload = multer({
   }
 });
 
-// POST /convert — server converts Word to HTML; browser generates the PDF
+// POST /convert — server extracts text; browser generates a text-based PDF
 app.post('/convert', upload.single('document'), async (req, res) => {
   if (!req.file) return res.status(400).json({ error: 'No file uploaded' });
 
@@ -42,12 +42,13 @@ app.post('/convert', upload.single('document'), async (req, res) => {
 
   try {
     const { value: bodyHtml, messages } = await mammoth.convertToHtml({ path: inputPath });
+    const { value: rawText } = await mammoth.extractRawText({ path: inputPath });
     if (messages.length) console.warn('Mammoth warnings:', messages.map(m => m.message).join(', '));
-    const plainText = bodyHtml.replace(/<[^>]*>/g, '').trim();
+    const plainText = rawText.trim() || bodyHtml.replace(/<[^>]*>/g, '').trim();
     if (!plainText) {
       return res.status(422).json({ error: 'Document content is empty or unsupported. Please upload a .docx file with text.' });
     }
-    res.json({ html: bodyHtml, filename: originalName + '.pdf' });
+    res.json({ text: plainText, filename: originalName + '.pdf' });
   } catch (err) {
     console.error('Conversion error:', err);
     res.status(500).json({ error: 'Conversion failed: ' + err.message });

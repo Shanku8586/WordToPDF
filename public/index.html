@@ -118,7 +118,6 @@
     <div class="status" id="statusBox"></div>
     <p class="footer">Files are deleted from the server immediately after upload.</p>
   </div>
-  <div id="pdfSource"></div>
   <script>
     const dropZone      = document.getElementById('dropZone');
     const fileInput     = document.getElementById('fileInput');
@@ -129,7 +128,6 @@
     const progressBar   = document.getElementById('progressBar');
     const progressLabel = document.getElementById('progressLabel');
     const statusBox     = document.getElementById('statusBox');
-    const pdfSource     = document.getElementById('pdfSource');
     let selectedFile = null;
 
     ['dragover','dragenter'].forEach(e =>
@@ -168,28 +166,15 @@
           const json = await response.json().catch(() => ({ error: 'Server error' }));
           throw new Error(json.error || 'Server error');
         }
-        const { html, filename } = await response.json();
+        const { text, filename } = await response.json();
         setProgress(50, 'Rendering...');
-        pdfSource.innerHTML = html;
-        await waitForRenderReady(pdfSource);
         setProgress(75, 'Generating PDF...');
-        const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-        const htmlWorker = html2pdf().set({
-          margin: [15, 15],
-          filename: filename,
-          html2canvas: { scale: isMobile ? 1 : 2, useCORS: true, logging: false },
-          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
-        }).from(pdfSource);
-
-        const htmlBlob = await htmlWorker.outputPdf('blob');
-        const finalBlob = htmlBlob.size > 2000 ? htmlBlob : await createTextPdfBlob(pdfSource, filename);
+        const finalBlob = await createTextPdfBlob(text);
         downloadBlob(finalBlob, filename);
-        pdfSource.innerHTML = '';
         setProgress(100, 'Done!');
         setTimeout(() => progressWrap.classList.remove('visible'), 1500);
         showStatus('PDF downloaded successfully!', 'success');
       } catch (err) {
-        pdfSource.innerHTML = '';
         progressBar.style.background = '#e53e3e';
         setProgress(100, 'Failed');
         setTimeout(() => { progressWrap.classList.remove('visible'); progressBar.style.background = ''; }, 1500);
@@ -203,9 +188,9 @@
       progressBar.style.width = pct + '%';
       progressLabel.textContent = label;
     }
-    async function createTextPdfBlob(sourceEl, filename) {
+    async function createTextPdfBlob(textContent) {
       const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
-      const text = sourceEl.innerText.replace(/\r\n/g, '\n').trim();
+      const text = String(textContent || '').replace(/\r\n/g, '\n').trim();
       if (!text) throw new Error('The converted document has no readable text.');
 
       const margin = 15;
@@ -237,17 +222,6 @@
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-    }
-    async function waitForRenderReady(rootEl) {
-      await new Promise(resolve => requestAnimationFrame(() => resolve()));
-      const images = Array.from(rootEl.querySelectorAll('img'));
-      await Promise.all(images.map(img => {
-        if (img.complete) return Promise.resolve();
-        return new Promise(resolve => {
-          img.addEventListener('load', resolve, { once: true });
-          img.addEventListener('error', resolve, { once: true });
-        });
-      }));
     }
     function showStatus(msg, type) { statusBox.textContent = msg; statusBox.className = 'status visible ' + type; }
     function hideStatus() { statusBox.className = 'status'; }
