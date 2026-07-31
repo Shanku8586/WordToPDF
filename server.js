@@ -1,7 +1,6 @@
 const express = require('express');
 const multer = require('multer');
 const mammoth = require('mammoth');
-const puppeteer = require('puppeteer-core');
 const cors = require('cors');
 const path = require('path');
 const fs = require('fs');
@@ -9,15 +8,58 @@ const fs = require('fs');
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-// Ensure upload and output directories exist
 const UPLOAD_DIR = path.join(__dirname, 'uploads');
-const OUTPUT_DIR = path.join(__dirname, 'output');
-[UPLOAD_DIR, OUTPUT_DIR].forEach(dir => {
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-});
+if (!fs.existsSync(UPLOAD_DIR)) fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 app.use(cors());
 app.use(express.static(path.join(__dirname, 'public')));
+
+const storage = multer.diskStorage({
+  destination: (req, file, cb) => cb(null, UPLOAD_DIR),
+  filename: (req, file, cb) => {
+    const safe = Date.now() + '-' + path.basename(file.originalname).replace(/[^a-zA-Z0-9._-]/g, '_');
+    cb(null, safe);
+  }
+});
+
+const upload = multer({
+  storage,
+  limits: { fileSize: 20 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    if (ext === '.docx' || ext === '.doc') return cb(null, true);
+    cb(new Error('Only .doc and .docx files are allowed'));
+  }
+});
+
+// POST /convert — returns HTML so the browser generates the PDF client-side
+app.post('/convert', upload.single('document'), async (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({ error: 'No file uploaded' });
+  }
+
+  const inputPath = req.file.path;
+  const originalName = path.basename(req.file.originalname, path.extname(req.file.originalname));
+
+  try {
+    const { value: bodyHtml, messages } = await mammoth.convertToHtml({ path: inputPath });
+    if (messages.length) {
+      console.warn('Mammoth warnings:', messages.map(m => m.message).join(', '));
+    }
+    res.json({ html: bodyHtml, filename: originalName + '.pdf' });
+  } catch (err) {
+    console.error('Conversion error:', err);
+    res.status(500).json({ error: 'Conversion failed: ' + err.message });
+  } finally {
+    fs.unlink(inputPath, () => {});
+  }
+});
+
+app.get('/health', (req, res) => res.json({ status: 'ok' }));
+
+app.listen(PORT, () => {
+  console.log(`Word-to-PDF tool running at http://localhost:${PORT}`);
+});
 
 // Multer config — only accept .doc/.docx, max 20 MB
 const storage = multer.diskStorage({

@@ -4,6 +4,253 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Word to PDF Converter</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', Arial, sans-serif;
+      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .card {
+      background: #fff;
+      border-radius: 16px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.25);
+      padding: 48px 40px;
+      width: 100%;
+      max-width: 520px;
+    }
+
+    .logo { text-align: center; margin-bottom: 28px; }
+    .logo svg { width: 64px; height: 64px; }
+    h1 { text-align: center; font-size: 1.75rem; color: #2d2d2d; margin-bottom: 8px; }
+    .subtitle { text-align: center; color: #777; font-size: 0.9rem; margin-bottom: 36px; }
+
+    .drop-zone {
+      border: 2.5px dashed #c5b8ea;
+      border-radius: 12px;
+      padding: 40px 20px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.2s, background 0.2s;
+      background: #faf8ff;
+      position: relative;
+    }
+    .drop-zone.dragover { border-color: #764ba2; background: #f0ebff; }
+    .drop-zone input[type="file"] {
+      position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%;
+    }
+    .drop-icon { font-size: 2.5rem; margin-bottom: 12px; }
+    .drop-label { color: #555; font-size: 0.95rem; }
+    .drop-label span { color: #764ba2; font-weight: 600; text-decoration: underline; }
+
+    .file-info {
+      margin-top: 16px; display: none; align-items: center; gap: 10px;
+      background: #f0ebff; border-radius: 8px; padding: 10px 14px;
+      font-size: 0.9rem; color: #4a3880;
+    }
+    .file-info.visible { display: flex; }
+
+    .btn {
+      display: block; width: 100%; margin-top: 24px; padding: 14px;
+      background: linear-gradient(135deg, #667eea, #764ba2);
+      color: #fff; border: none; border-radius: 10px;
+      font-size: 1rem; font-weight: 600; cursor: pointer;
+      transition: opacity 0.2s, transform 0.1s;
+    }
+    .btn:hover:not(:disabled) { opacity: 0.9; transform: translateY(-1px); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+
+    .progress-wrap { display: none; margin-top: 20px; }
+    .progress-wrap.visible { display: block; }
+    .progress-bar-bg { background: #e8e0f7; border-radius: 8px; height: 10px; overflow: hidden; }
+    .progress-bar {
+      height: 100%; background: linear-gradient(90deg, #667eea, #764ba2);
+      width: 0%; transition: width 0.3s; border-radius: 8px;
+    }
+    .progress-label { text-align: center; font-size: 0.85rem; color: #666; margin-top: 8px; }
+
+    .status { margin-top: 20px; padding: 12px 16px; border-radius: 8px; font-size: 0.9rem; display: none; }
+    .status.visible { display: block; }
+    .status.success { background: #e6f9ed; color: #1a7a3c; border: 1px solid #9fdbb5; }
+    .status.error   { background: #fdecea; color: #a31212; border: 1px solid #f5a5a5; }
+
+    .footer { text-align: center; margin-top: 32px; font-size: 0.78rem; color: #aaa; }
+
+    /* Hidden container used for PDF rendering */
+    #pdfSource {
+      position: absolute; left: -9999px; top: 0;
+      width: 794px; padding: 60px;
+      font-family: 'Calibri', Arial, sans-serif;
+      font-size: 12pt; line-height: 1.6; color: #000;
+      background: #fff;
+    }
+    #pdfSource table { border-collapse: collapse; width: 100%; }
+    #pdfSource td, #pdfSource th { border: 1px solid #ccc; padding: 6px 10px; }
+    #pdfSource img { max-width: 100%; }
+    #pdfSource h1,#pdfSource h2,#pdfSource h3 { margin: 16px 0 8px; }
+    #pdfSource p { margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="logo">
+      <svg viewBox="0 0 64 64" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <rect width="64" height="64" rx="12" fill="#764ba2"/>
+        <path d="M14 12h22l14 14v26a2 2 0 0 1-2 2H14a2 2 0 0 1-2-2V14a2 2 0 0 1 2-2z" fill="#fff" opacity=".15"/>
+        <path d="M36 12l14 14H38a2 2 0 0 1-2-2V12z" fill="#fff" opacity=".35"/>
+        <text x="10" y="46" font-family="Arial" font-weight="bold" font-size="13" fill="#fff">W→PDF</text>
+      </svg>
+    </div>
+
+    <h1>Word to PDF</h1>
+    <p class="subtitle">Upload a .docx or .doc file — get a PDF instantly</p>
+
+    <div class="drop-zone" id="dropZone">
+      <input type="file" id="fileInput" accept=".docx,.doc" />
+      <div class="drop-icon">📄</div>
+      <p class="drop-label">Drag & drop your file here, or <span>browse</span></p>
+      <p style="font-size:0.8rem;color:#aaa;margin-top:6px;">Supported: .docx, .doc &nbsp;|&nbsp; Max 20 MB</p>
+    </div>
+
+    <div class="file-info" id="fileInfo">
+      📎 <span id="fileName">No file selected</span>
+    </div>
+
+    <button class="btn" id="convertBtn" disabled>Convert to PDF</button>
+
+    <div class="progress-wrap" id="progressWrap">
+      <div class="progress-bar-bg"><div class="progress-bar" id="progressBar"></div></div>
+      <p class="progress-label" id="progressLabel">Processing…</p>
+    </div>
+
+    <div class="status" id="statusBox"></div>
+    <p class="footer">Files are deleted from the server immediately after upload.</p>
+  </div>
+
+  <!-- Hidden div where Word HTML is injected before PDF export -->
+  <div id="pdfSource"></div>
+
+  <script>
+    const dropZone      = document.getElementById('dropZone');
+    const fileInput     = document.getElementById('fileInput');
+    const fileInfo      = document.getElementById('fileInfo');
+    const fileNameEl    = document.getElementById('fileName');
+    const convertBtn    = document.getElementById('convertBtn');
+    const progressWrap  = document.getElementById('progressWrap');
+    const progressBar   = document.getElementById('progressBar');
+    const progressLabel = document.getElementById('progressLabel');
+    const statusBox     = document.getElementById('statusBox');
+    const pdfSource     = document.getElementById('pdfSource');
+
+    let selectedFile = null;
+
+    ['dragover','dragenter'].forEach(e =>
+      dropZone.addEventListener(e, ev => { ev.preventDefault(); dropZone.classList.add('dragover'); })
+    );
+    ['dragleave','drop'].forEach(e =>
+      dropZone.addEventListener(e, ev => { ev.preventDefault(); dropZone.classList.remove('dragover'); })
+    );
+    dropZone.addEventListener('drop', ev => { if (ev.dataTransfer.files[0]) setFile(ev.dataTransfer.files[0]); });
+    fileInput.addEventListener('change', () => { if (fileInput.files[0]) setFile(fileInput.files[0]); });
+
+    function setFile(file) {
+      const ext = file.name.split('.').pop().toLowerCase();
+      if (!['doc','docx'].includes(ext)) { showStatus('Only .doc and .docx files are supported.', 'error'); return; }
+      if (file.size > 20 * 1024 * 1024) { showStatus('File exceeds the 20 MB limit.', 'error'); return; }
+      selectedFile = file;
+      fileNameEl.textContent = file.name;
+      fileInfo.classList.add('visible');
+      convertBtn.disabled = false;
+      hideStatus();
+    }
+
+    convertBtn.addEventListener('click', async () => {
+      if (!selectedFile) return;
+      convertBtn.disabled = true;
+      progressWrap.classList.add('visible');
+      hideStatus();
+      animateProgress(0, 40, 'Uploading…');
+
+      const formData = new FormData();
+      formData.append('document', selectedFile);
+
+      try {
+        // Step 1: server converts Word → HTML
+        const response = await fetch('/convert', { method: 'POST', body: formData });
+        if (!response.ok) {
+          const json = await response.json().catch(() => ({ error: 'Server error' }));
+          throw new Error(json.error || 'Server error');
+        }
+        const { html, filename } = await response.json();
+
+        animateProgress(40, 70, 'Rendering…');
+
+        // Step 2: inject HTML into off-screen div
+        pdfSource.innerHTML = html;
+
+        animateProgress(70, 95, 'Generating PDF…');
+
+        // Step 3: html2pdf generates and downloads the PDF in the browser
+        await html2pdf().set({
+          margin: [15, 15],
+          filename: filename,
+          html2canvas: { scale: 2, useCORS: true, logging: false },
+          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+        }).from(pdfSource).save();
+
+        pdfSource.innerHTML = '';
+        finishProgress();
+        showStatus('✅ PDF downloaded successfully!', 'success');
+      } catch (err) {
+        pdfSource.innerHTML = '';
+        finishProgress(true);
+        showStatus('❌ ' + err.message, 'error');
+      } finally {
+        convertBtn.disabled = false;
+      }
+    });
+
+    let progressTimer = null;
+
+    function animateProgress(from, to, label) {
+      clearInterval(progressTimer);
+      progressBar.style.width = from + '%';
+      progressLabel.textContent = label;
+      let cur = from;
+      progressTimer = setInterval(() => {
+        if (cur < to) { cur += 1; progressBar.style.width = cur + '%'; }
+        else clearInterval(progressTimer);
+      }, 30);
+    }
+
+    function finishProgress(isError = false) {
+      clearInterval(progressTimer);
+      progressBar.style.width = '100%';
+      progressBar.style.background = isError ? '#e53e3e' : '';
+      progressLabel.textContent = isError ? 'Failed' : 'Done!';
+      setTimeout(() => {
+        progressWrap.classList.remove('visible');
+        progressBar.style.width = '0%';
+        progressBar.style.background = '';
+      }, 1500);
+    }
+
+    function showStatus(msg, type) { statusBox.textContent = msg; statusBox.className = 'status visible ' + type; }
+    function hideStatus() { statusBox.className = 'status'; }
+  </script>
+</body>
+</html>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Word to PDF Converter</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
 
