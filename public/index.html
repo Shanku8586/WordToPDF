@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Word to PDF Converter</title>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
@@ -189,7 +189,9 @@
       progressLabel.textContent = label;
     }
     async function createTextPdfBlob(textContent) {
-      const doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait' });
+      const jsPdfCtor = (window.jspdf && window.jspdf.jsPDF) || window.jsPDF;
+      if (!jsPdfCtor) throw new Error('PDF library failed to load. Please refresh and try again.');
+      const doc = new jsPdfCtor({ unit: 'mm', format: 'a4', orientation: 'portrait' });
       const text = String(textContent || '').replace(/\r\n/g, '\n').trim();
       if (!text) throw new Error('The converted document has no readable text.');
 
