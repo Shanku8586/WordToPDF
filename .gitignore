@@ -1,0 +1,8 @@
+node_modules/
+uploads/
+output/
+*.pdf
+*.docx
+*.doc
+.env
+npm-debug.log*
