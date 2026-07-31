@@ -27,8 +27,9 @@ const upload = multer({
   limits: { fileSize: 20 * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
     const ext = path.extname(file.originalname).toLowerCase();
-    if (ext === '.docx' || ext === '.doc') return cb(null, true);
-    cb(new Error('Only .doc and .docx files are allowed'));
+    if (ext === '.docx') return cb(null, true);
+    if (ext === '.doc') return cb(new Error('Legacy .doc is not supported. Please save as .docx.'));
+    cb(new Error('Only .docx files are allowed'));
   }
 });
 
@@ -42,6 +43,10 @@ app.post('/convert', upload.single('document'), async (req, res) => {
   try {
     const { value: bodyHtml, messages } = await mammoth.convertToHtml({ path: inputPath });
     if (messages.length) console.warn('Mammoth warnings:', messages.map(m => m.message).join(', '));
+    const plainText = bodyHtml.replace(/<[^>]*>/g, '').trim();
+    if (!plainText) {
+      return res.status(422).json({ error: 'Document content is empty or unsupported. Please upload a .docx file with text.' });
+    }
     res.json({ html: bodyHtml, filename: originalName + '.pdf' });
   } catch (err) {
     console.error('Conversion error:', err);
