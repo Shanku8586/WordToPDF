@@ -80,31 +80,31 @@ app.post('/convert', upload.single('document'), async (req, res) => {
 <body>${html}</body>
 </html>`;
 
-    // Step 3: Render HTML → PDF — use system Edge on Windows, bundled Chromium on Linux
-    const isWindows = process.platform === 'win32';
+    // Step 3: Render HTML → PDF
+    // On Windows use system Edge; on Linux (Render/Railway) use @sparticuz/chromium
     let launchOptions;
-    if (isWindows) {
+    if (process.platform === 'win32') {
       const edgePaths = [
         'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
         'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe'
       ];
       const executablePath = edgePaths.find(p => fs.existsSync(p));
       if (!executablePath) throw new Error('Microsoft Edge not found.');
-      launchOptions = { executablePath, headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox'] };
+      launchOptions = {
+        executablePath,
+        headless: true,
+        args: ['--no-sandbox', '--disable-setuid-sandbox']
+      };
     } else {
-      // Linux (Render / Railway): use puppeteer's bundled Chromium
-      const pup = require('puppeteer');
-      const browser = await pup.launch({ headless: true, args: ['--no-sandbox', '--disable-setuid-sandbox'] });
-      const page = await browser.newPage();
-      await page.setContent(fullHtml, { waitUntil: 'networkidle0' });
-      await page.pdf({ path: outputPath, format: 'A4', printBackground: true, margin: { top: '2cm', bottom: '2cm', left: '2cm', right: '2cm' } });
-      await browser.close();
-      return res.download(outputPath, outputFileName, err => {
-        fs.unlink(inputPath, () => {});
-        fs.unlink(outputPath, () => {});
-        if (err && !res.headersSent) console.error('Download error:', err);
-      });
+      const chromium = require('@sparticuz/chromium');
+      launchOptions = {
+        args: chromium.args,
+        defaultViewport: chromium.defaultViewport,
+        executablePath: await chromium.executablePath(),
+        headless: chromium.headless
+      };
     }
+
     const browser = await puppeteer.launch(launchOptions);
     const page = await browser.newPage();
     await page.setContent(fullHtml, { waitUntil: 'networkidle0' });
